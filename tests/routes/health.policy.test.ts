@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { resetConfig } from "../../src/config.js";
 import { createHealthRouter } from "../../src/routes/health.js";
+import type { StorageProbeResult } from "../../src/services/storage.js";
 
 function requiredEnv(): void {
   process.env["DB_PATH"] = "/tmp/blossom-health-policy";
@@ -38,7 +39,10 @@ function close(server: Server): Promise<void> {
   });
 }
 
-function readyApp() {
+function readyApp(options?: {
+  readinessTimeoutMs?: number;
+  probeStorage?: () => Promise<StorageProbeResult>;
+}) {
   const app = express();
   (
     app as unknown as {
@@ -56,6 +60,7 @@ function readyApp() {
   app.use(
     createHealthRouter(app as never, {
       probeStorage: async () => ({ ok: true, probe: "missing" }),
+      ...options,
     })
   );
   return app;
@@ -139,8 +144,83 @@ describe("readiness policy probe", () => {
       };
       expect(body.status).toBe("not_ready");
       expect(body.checks.policy).toBe("unavailable");
+      expect(body).toHaveProperty("failedChecks", ["policy"]);
+      expect(body).not.toHaveProperty("checks.policyError");
       expect(body.checks.storage).toBe(true);
     });
     expect(calls).toBe(3);
+  });
+
+  it("returns a dependency timeout and cancels an in-flight policy retry", async () => {
+    let calls = 0;
+    let retried = false;
+    let finishPolicyRequest!: () => void;
+    const policyRequestClosed = new Promise<void>((resolve) => {
+      finishPolicyRequest = resolve;
+    });
+    const policy = createServer((_req, res) => {
+      calls += 1;
+      if (calls === 1) {
+        res.writeHead(503, { "content-type": "application/json" });
+        res.end("{}");
+        return;
+      }
+      retried = true;
+      res.on("close", finishPolicyRequest);
+    });
+    servers.push(policy);
+    const address = await listen(policy);
+    requiredEnv();
+    process.env["SFS_POLICY_URL"] =
+      `http://127.0.0.1:${address.port}/internal/blossom/policy`;
+    resetConfig();
+
+    await withGateway(
+      readyApp({ readinessTimeoutMs: 750 }),
+      async (baseUrl) => {
+        const ready = await fetch(`${baseUrl}/ready`);
+        expect(ready.status).toBe(503);
+        expect(await ready.json()).toMatchObject({
+          status: "not_ready",
+          checks: {
+            policy: "unavailable",
+            policyError: "timeout",
+            storage: true,
+          },
+          failedChecks: ["policy"],
+        });
+        expect(retried).toBe(true);
+        await policyRequestClosed;
+        expect(calls).toBe(2);
+        expect(await (await fetch(`${baseUrl}/health`)).text()).toBe("OK");
+      }
+    );
+  });
+
+  it("identifies a storage timeout while retaining a successful policy result", async () => {
+    const policy = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end("{}");
+    });
+    servers.push(policy);
+    const address = await listen(policy);
+    requiredEnv();
+    process.env["SFS_POLICY_URL"] =
+      `http://127.0.0.1:${address.port}/internal/blossom/policy`;
+    resetConfig();
+
+    const app = readyApp({
+      readinessTimeoutMs: 250,
+      probeStorage: () => new Promise<StorageProbeResult>(() => {}),
+    });
+    await withGateway(app, async (baseUrl) => {
+      const ready = await fetch(`${baseUrl}/ready`);
+      expect(ready.status).toBe(503);
+      expect(await ready.json()).toMatchObject({
+        status: "not_ready",
+        checks: { storage: false, storageError: "timeout", policy: "ok" },
+        failedChecks: ["storage"],
+      });
+    });
   });
 });
