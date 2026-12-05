@@ -1,7 +1,9 @@
 # Blossom R2 readiness
 
 `GET /health` only shows that the process is up. `GET /ready` also checks the database, object
-storage, the SmartFlowSocial policy endpoint, and the uncommitted-blob backlog.
+storage, the SmartFlowSocial policy endpoint, and the uncommitted-blob backlog. It runs the R2 and
+policy calls concurrently. If a dependency is still pending when the eight-second readiness deadline
+expires, the gateway returns HTTP 503 with its name in `failedChecks` and a timeout in `checks`.
 
 Storage is ready when `HeadObject` for `__readiness_probe__` succeeds or when R2 says that object is
 missing. A missing probe is a successful API response. It is not a reason to return HTTP 503.

@@ -10,6 +10,7 @@ export interface RetryFetchOptions {
   headers?: Record<string, string>;
   body?: string;
   requestId?: string;
+  signal?: AbortSignal;
 }
 
 function shouldRetryStatus(status: number, retryOnStatus: number[]): boolean {
@@ -33,7 +34,13 @@ export async function fetchJsonWithRetry<T>(
   const retryOnStatus = options.retryOnStatus ?? [408, 425, 429];
   const baseDelayMs = options.retryBaseDelayMs ?? 200;
 
-  for (let attempt = 0; attempt <= options.retries; attempt += 1) {
+  const { signal } = options;
+  const unavailable = { ok: false, status: 0 };
+  for (
+    let attempt = 0;
+    attempt <= options.retries && !signal?.aborted;
+    attempt += 1
+  ) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), options.timeoutMs);
     try {
@@ -45,32 +52,33 @@ export async function fetchJsonWithRetry<T>(
         method,
         headers,
         body: options.body,
-        signal: controller.signal,
+        signal: signal
+          ? AbortSignal.any([controller.signal, signal])
+          : controller.signal,
       });
       if (!response.ok) {
         if (
-          attempt < options.retries &&
-          shouldRetryStatus(response.status, retryOnStatus)
+          attempt === options.retries ||
+          !shouldRetryStatus(response.status, retryOnStatus)
         ) {
-          await sleep(computeBackoffMs(baseDelayMs, attempt));
-          continue;
+          return { ok: false, status: response.status };
         }
-        return { ok: false, status: response.status };
+      } else {
+        const contentType =
+          typeof response.headers?.get === "function"
+            ? response.headers.get("content-type")
+            : undefined;
+        if (
+          contentType?.includes("application/json") ||
+          typeof response.json === "function"
+        ) {
+          const data = (await response.json()) as T;
+          return { ok: true, status: response.status, data };
+        }
+        return { ok: true, status: response.status };
       }
-
-      const contentType =
-        typeof response.headers?.get === "function"
-          ? response.headers.get("content-type")
-          : undefined;
-      if (
-        contentType?.includes("application/json") ||
-        typeof response.json === "function"
-      ) {
-        const data = (await response.json()) as T;
-        return { ok: true, status: response.status, data };
-      }
-      return { ok: true, status: response.status };
     } catch (error) {
+      if (signal?.aborted) return unavailable;
       const message = error instanceof Error ? error.message : String(error);
       const isAbort =
         error instanceof DOMException && error.name === "AbortError";
@@ -82,13 +90,20 @@ export async function fetchJsonWithRetry<T>(
           isAbort,
           err: message,
         });
-        return { ok: false, status: 0 };
+        return unavailable;
       }
-      await sleep(computeBackoffMs(baseDelayMs, attempt));
     } finally {
       clearTimeout(timeout);
     }
+    try {
+      await sleep(computeBackoffMs(baseDelayMs, attempt), undefined, {
+        signal,
+      });
+    } catch (error) {
+      if (!signal?.aborted) throw error;
+      return unavailable;
+    }
   }
 
-  return { ok: false, status: 0 };
+  return unavailable;
 }
