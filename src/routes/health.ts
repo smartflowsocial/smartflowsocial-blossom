@@ -6,10 +6,13 @@ import { compatPolicyFetchOptions } from "../services/policy.js";
 import { probeStorage, type StorageProbeResult } from "../services/storage.js";
 import type { AppInstance } from "../types.js";
 
+const READINESS_TIMEOUT_MS = 8_000;
+
 export function createHealthRouter(
   app: express.Application & AppInstance,
   options?: {
     probeStorage?: () => Promise<StorageProbeResult>;
+    readinessTimeoutMs?: number;
   }
 ): express.Router {
   const router = express.Router();
@@ -17,61 +20,92 @@ export function createHealthRouter(
     res.status(200).send("OK");
   });
 
-  router.get("/ready", (_req, res) => {
-    void (async () => {
-      try {
-        const config = loadConfig();
-        const checks: Record<string, unknown> = {
-          db: app.db.ping(),
-          storage: false,
-          pendingCommits: app.db.countRetryableUncommitted(),
-          deadLetterCommits: app.db.countDeadLetterUncommitted(),
-          policy: "not_configured",
-        };
+  router.get("/ready", async (_req, res) => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve();
+      }, options?.readinessTimeoutMs ?? READINESS_TIMEOUT_MS);
+    });
 
-        const probe = await (options?.probeStorage ?? probeStorage)();
-        checks["storage"] = probe.ok;
-        if (probe.ok) checks["storageProbe"] = probe.probe;
-        else checks["storageError"] = probe.reason;
+    try {
+      const config = loadConfig();
+      const db = app.db.ping();
+      const pendingCommits = app.db.countRetryableUncommitted();
+      const deadLetterCommits = app.db.countDeadLetterUncommitted();
+      const policyConfigured = Boolean(
+        config.sfs.policyUrl && config.sfs.internalSecret
+      );
+      const results: { storage?: StorageProbeResult; policy?: boolean } = {};
 
-        if (config.sfs.policyUrl && config.sfs.internalSecret) {
-          const response = await fetchJsonWithRetry<unknown>(
-            `${config.sfs.policyUrl.replace(/\/$/, "")}?pubkey=readiness_probe`,
-            "GET",
-            {
-              ...compatPolicyFetchOptions,
-              headers: {
-                "x-internal-secret": config.sfs.internalSecret,
-              },
-            }
-          );
-          checks["policy"] = response.ok ? "ok" : "unavailable";
-        }
+      const storageCheck = (async () => {
+        results.storage = await (options?.probeStorage ?? probeStorage)();
+      })();
+      const policyCheck = (async () => {
+        if (!policyConfigured) return;
+        const result = await fetchJsonWithRetry<unknown>(
+          `${config.sfs.policyUrl.replace(/\/$/, "")}?pubkey=readiness_probe`,
+          "GET",
+          {
+            ...compatPolicyFetchOptions,
+            signal: controller.signal,
+            headers: { "x-internal-secret": config.sfs.internalSecret },
+          }
+        );
+        if (!controller.signal.aborted) results.policy = result.ok;
+      })();
+      await Promise.race([Promise.all([storageCheck, policyCheck]), deadline]);
 
-        const pendingCommits = checks["pendingCommits"] as number;
-        const deadLetterCommits = checks["deadLetterCommits"] as number;
-        const ready =
-          checks["db"] === true &&
-          checks["storage"] === true &&
-          pendingCommits <= config.sfs.readinessMaxPendingCommits &&
-          deadLetterCommits <= config.sfs.readinessMaxDeadLetterCommits &&
-          checks["policy"] !== "unavailable";
-
-        if (ready) {
-          res.status(200).json({ status: "ready", checks });
-          return;
-        }
-
-        res.status(503).json({ status: "not_ready", checks });
-      } catch {
-        if (!res.headersSent) {
-          res.status(503).json({
-            status: "not_ready",
-            checks: { error: "readiness_check_failed" },
-          });
-        }
+      const storageResult: StorageProbeResult = results.storage ?? {
+        ok: false,
+        reason: "timeout",
+      };
+      const policyTimedOut = policyConfigured && results.policy === undefined;
+      const policy = policyConfigured
+        ? results.policy === true
+          ? "ok"
+          : "unavailable"
+        : "not_configured";
+      const checks = {
+        db,
+        storage: storageResult.ok,
+        pendingCommits,
+        deadLetterCommits,
+        policy,
+        ...(storageResult.ok
+          ? { storageProbe: storageResult.probe }
+          : { storageError: storageResult.reason }),
+        ...(policyTimedOut ? { policyError: "timeout" } : {}),
+      };
+      const failedChecks: string[] = [];
+      if (!db) failedChecks.push("db");
+      if (!storageResult.ok) failedChecks.push("storage");
+      if (checks.policy === "unavailable") failedChecks.push("policy");
+      if (pendingCommits > config.sfs.readinessMaxPendingCommits) {
+        failedChecks.push("pending_commits");
       }
-    })();
+      if (deadLetterCommits > config.sfs.readinessMaxDeadLetterCommits) {
+        failedChecks.push("dead_letter_commits");
+      }
+
+      if (failedChecks.length === 0) {
+        res.status(200).json({ status: "ready", checks });
+        return;
+      }
+      res.status(503).json({ status: "not_ready", checks, failedChecks });
+    } catch {
+      if (res.headersSent) return;
+      res.status(503).json({
+        status: "not_ready",
+        checks: { error: "readiness_check_failed" },
+        failedChecks: ["readiness"],
+      });
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
+    }
   });
   return router;
 }
