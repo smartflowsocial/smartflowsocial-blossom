@@ -5,7 +5,7 @@
 
 # Node 26.13.1, the same patch as .nvmrc. Node 26 images do not ship Corepack.
 # --- Builder: produce the app bundle ---
-FROM node:26.13.1-bookworm-slim AS builder
+FROM node:26.14.0-bookworm-slim AS builder
 
 WORKDIR /app
 
@@ -25,7 +25,7 @@ RUN pnpm build
 
 # --- Production: install deps and native addon for this platform ---
 ARG TARGETPLATFORM=linux/amd64
-FROM --platform=$TARGETPLATFORM node:26.13.1-bookworm-slim
+FROM --platform=$TARGETPLATFORM node:26.14.0-bookworm-slim
 
 WORKDIR /app
 
