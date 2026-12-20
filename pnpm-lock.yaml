@@ -191,8 +191,8 @@ importers:
         specifier: ^3.1192.0
         version: 3.1192.0
       '@aws-sdk/lib-storage':
-        specifier: ^3.1184.0
-        version: 3.1184.0(@aws-sdk/client-s3@3.1192.0)
+        specifier: ^3.1192.0
+        version: 3.1192.0(@aws-sdk/client-s3@3.1192.0)
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -349,11 +349,11 @@ packages:
     resolution: {integrity: sha512-Y2SEOibYCSgwteLE6vAZFF/wQR0RU3xRoeQcY7i5oA2A2NzK4h0V00t3v88nlO1R/SERvoCDLwhwfSNrKOemDQ==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/lib-storage@3.1184.0':
-    resolution: {integrity: sha512-l6AgqYPhMJoI7UVH2a/0eR+PVOS+ooKpm4SxXBRIf2aJwrcQlPyIWmiRnS4o8zBEtdrLOxc0HYFHobTTT75/3A==}
+  '@aws-sdk/lib-storage@3.1192.0':
+    resolution: {integrity: sha512-g3oFw/SNbSD/HSv7wfzcypNdH0y0nmBVnJXOHOpatbNnYHcyiDSBvBf01x7zu3sbsE7lf3V4pxb3ZKL4QRiDcQ==}
     engines: {node: '>=20.0.0'}
     peerDependencies:
-      '@aws-sdk/client-s3': ^3.1184.0
+      '@aws-sdk/client-s3': ^3.1192.0
 
   '@aws-sdk/middleware-sdk-s3@3.972.97':
     resolution: {integrity: sha512-HgYvkhsVB5TaDFWGNswMpARjga38y6Ucg73k5ElVu9htX39ZjB89g1l4P/kfTGFHOb2OoBvo8X5bFey2TiCCoA==}
@@ -803,10 +803,6 @@ packages:
 
   '@scure/bip39@2.0.1':
     resolution: {integrity: sha512-PsxdFj/d2AcJcZDX1FXN3dDgitDDTmwf78rKZq1a6c1P1Nan1X/Sxc7667zU3U+AN60g7SxxP0YCVw2H/hBycg==}
-
-  '@smithy/core@3.42.0':
-    resolution: {integrity: sha512-qyh3zXvxCWOLWa6cyQEsyEDDIwUoBExz6cp5Aj2LOwbO3mgrFB8POL0wggbCXRrUt7gRDkgmVH3w2TP/UBiuFA==}
-    engines: {node: '>=18.0.0'}
 
   '@smithy/core@3.43.2':
     resolution: {integrity: sha512-8BxdzKkMzm8IoR9eraNjVh/jBM6HN+hPR/GU5vDcn9CE+FdO3AMuyH5VRcpLF1RmYfVoCe2DAX52oGJybex6yA==}
@@ -2866,10 +2862,10 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/lib-storage@3.1184.0(@aws-sdk/client-s3@3.1192.0)':
+  '@aws-sdk/lib-storage@3.1192.0(@aws-sdk/client-s3@3.1192.0)':
     dependencies:
       '@aws-sdk/client-s3': 3.1192.0
-      '@smithy/core': 3.42.0
+      '@smithy/core': 3.43.2
       '@smithy/types': 4.21.0
       buffer: 5.6.0
       events: 3.3.0
@@ -3188,11 +3184,6 @@ snapshots:
     dependencies:
       '@noble/hashes': 2.0.1
       '@scure/base': 2.0.0
-
-  '@smithy/core@3.42.0':
-    dependencies:
-      '@smithy/types': 4.21.0
-      tslib: 2.9.1
 
   '@smithy/core@3.43.2':
     dependencies:
