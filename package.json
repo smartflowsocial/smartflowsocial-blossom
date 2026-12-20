@@ -78,10 +78,10 @@
     "globals": "^17.15.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
-    "prettier": "3.10.2",
-    "tsx": "^4.23.15",
+    "prettier": "3.10.3",
+    "tsx": "^4.23.16",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^5.1.0"
   },
