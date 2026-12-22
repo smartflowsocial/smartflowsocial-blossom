@@ -1,0 +1,72 @@
+name: Deploy published release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: ID of the published GitHub release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Route the published release to protected main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: gh workflow run release-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f "release_id=$RELEASE_ID"
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: blossom-production
+      cancel-in-progress: false
+    environment: production
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Confirm the exact release and its engineering checks
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          ALLOW_RELEASE_CANDIDATES: "true"
+          RELEASE_CHECKS: '{"ci.yml":["lint-and-typecheck","unit-and-integration-tests","coverage-and-build"],"docker-image.yml":["build-image"],"secret-scan.yml":["Gitleaks"],"test-matrix.yml":["matrix-tests (26.13.1, unit)","matrix-tests (26.13.1, integration)","matrix-tests (26.13.1, security)"]}'
+        run: node scripts/resolve-published-release.mjs --resolve
+      - name: Check release security and package version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          result=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs" \
+            -f event=push -f branch="$RELEASE_TAG" -f head_sha="$RELEASE_SHA" -f per_page=1 \
+            --jq '.workflow_runs[0].conclusion')
+          test "$result" = success
+          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$RELEASE_SHA" \
+            --jq .content | base64 -d | jq -er .version)
+          test "v$version" = "$RELEASE_TAG"
+      - name: Pin and verify the hosted rollout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COOLIFY_RELEASE_TOKEN: ${{ secrets.COOLIFY_RELEASE_TOKEN }}
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: node scripts/deploy-published-release.mjs
