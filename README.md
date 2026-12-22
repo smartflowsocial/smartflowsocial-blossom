@@ -8,10 +8,8 @@
 [SmartFlowSocial](https://smartflow.social). It authenticates uploads, verifies blob integrity,
 stores media in Cloudflare R2, and commits uploads back to SmartFlowSocial.
 
-Part of SmartFlowSocial. Related pieces: [app](https://github.com/smartflowsocial/smartflowsocial),
-[publisher](https://github.com/smartflowsocial/smartflowsocial-publisher),
-[Blastr](https://github.com/smartflowsocial/smartflowsocial-blastr),
-[cache worker](https://github.com/smartflowsocial/smartflowsocial-cache-worker).
+Part of [SmartFlowSocial](https://github.com/smartflowsocial/smartflowsocial). See also the
+[Blastr broadcast relay](https://github.com/smartflowsocial/smartflowsocial-blastr).
 
 It also supports a compatibility lane for Blossom clients that do not yet provide SmartFlow upload
 tokens.
