@@ -1,7 +1,11 @@
+import console from "node:console";
+import process from "node:process";
 import { appendFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+
+const { fetch, AbortSignal } = globalThis;
 
 const repository = "smartflowsocial/smartflowsocial-blossom";
 const appUuid = "r8cg00s0g48g84sg4ks84ww0";

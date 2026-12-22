@@ -16,7 +16,7 @@ export function createHealthRouter(
   }
 ): express.Router {
   const router = express.Router();
-  const sourceCommit = process.env.SOURCE_COMMIT;
+  const sourceCommit = process.env["SOURCE_COMMIT"];
   router.use(["/health", "/ready"], (_req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (sourceCommit && /^[a-f0-9]{40}$/.test(sourceCommit)) {
