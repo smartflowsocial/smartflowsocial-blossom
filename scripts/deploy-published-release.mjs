@@ -45,8 +45,18 @@ async function coolify(path, body) {
       signal: AbortSignal.timeout(20000),
     }
   );
-  if (!response.ok)
-    throw new Error(`Coolify API returned HTTP ${response.status} for ${path}`);
+  if (!response.ok) {
+    const challenge = response.headers.get("cf-mitigated") === "challenge";
+    const json = response.headers
+      .get("content-type")
+      ?.includes("application/json");
+    const source = challenge
+      ? "Cloudflare challenge"
+      : json
+        ? "Coolify API"
+        : "HTTP gateway";
+    throw new Error(`${source} returned HTTP ${response.status} for ${path}`);
+  }
   return response.json();
 }
 
@@ -82,6 +92,16 @@ async function run() {
   )
     throw new Error("Expected an exact validated release on protected main");
 
+  const visible = await coolify("/applications");
+  if (
+    !Array.isArray(visible) ||
+    visible.length !== 1 ||
+    visible[0].uuid !== appUuid
+  ) {
+    throw new Error(
+      "Coolify credential must be scoped only to the Blossom production application"
+    );
+  }
   const app = await coolify(appPath);
   if (
     app.uuid !== appUuid ||
