@@ -29,6 +29,9 @@ FROM --platform=$TARGETPLATFORM node:26.15.0-bookworm-slim
 
 WORKDIR /app
 
+ARG SOURCE_COMMIT=
+ENV SOURCE_COMMIT=${SOURCE_COMMIT}
+LABEL org.opencontainers.image.revision="${SOURCE_COMMIT}"
 ENV NODE_ENV=production
 
 # Build tools required for better-sqlite3 native addon (must compile in this stage for target arch)
