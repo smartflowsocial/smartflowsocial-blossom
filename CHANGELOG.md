@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-rc.2 — 2026-12-22
+
+- Deploy the exact qualified source from published immutable GitHub releases and verify live
+  database and storage readiness.
+- Include the maintained media dependencies already serving production.
+
 ## 1.0.0-rc.1 — 2026-11-20
 
 Prerelease for the coordinated SmartFlowSocial v1.0.0-rc.1. This is not stable `1.0.0`.
