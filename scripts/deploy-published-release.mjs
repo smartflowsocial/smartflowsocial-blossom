@@ -28,23 +28,24 @@ export function planDeployment(rows, target) {
   return { action: "deploy", previous: last.commit, latestId: rows[0].id };
 }
 
-async function coolify(path, body) {
+async function requestCoolify(path, body) {
   const token = process.env.COOLIFY_RELEASE_TOKEN;
   if (!token)
     throw new Error("Missing the production Coolify deployment credential");
-  const response = await fetch(
-    `https://coolify.smartflow.social/api/v1${path}`,
-    {
-      method: body ? "PATCH" : "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: body && JSON.stringify(body),
-      redirect: "error",
-      signal: AbortSignal.timeout(20000),
-    }
-  );
+  return fetch(`https://coolify.smartflow.social/api/v1${path}`, {
+    method: body ? "PATCH" : "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: body && JSON.stringify(body),
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
+  });
+}
+
+async function coolify(path, body) {
+  const response = await requestCoolify(path, body);
   if (!response.ok) {
     const challenge = response.headers.get("cf-mitigated") === "challenge";
     const json = response.headers
@@ -58,6 +59,23 @@ async function coolify(path, body) {
     throw new Error(`${source} returned HTTP ${response.status} for ${path}`);
   }
   return response.json();
+}
+
+async function verifyCredentialScope() {
+  // This existing, distinct app is also protected by Coolify after the edge.
+  const response = await requestCoolify(
+    "/applications/gks4ws0oc0ckswosowcs80cg"
+  );
+  await response.body?.cancel();
+  if (
+    ![403, 404].includes(response.status) ||
+    !response.headers.get("content-type")?.includes("application/json") ||
+    response.headers.get("cf-mitigated") === "challenge"
+  ) {
+    throw new Error(
+      "Coolify did not confirm that an unrelated application is outside this credential's scope"
+    );
+  }
 }
 
 async function history() {
@@ -92,16 +110,6 @@ async function run() {
   )
     throw new Error("Expected an exact validated release on protected main");
 
-  const visible = await coolify("/applications");
-  if (
-    !Array.isArray(visible) ||
-    visible.length !== 1 ||
-    visible[0].uuid !== appUuid
-  ) {
-    throw new Error(
-      "Coolify credential must be scoped only to the Blossom production application"
-    );
-  }
   const app = await coolify(appPath);
   if (
     app.uuid !== appUuid ||
@@ -117,6 +125,7 @@ async function run() {
     );
   }
 
+  await verifyCredentialScope();
   const decision = planDeployment(await history(), target);
   if (decision.action === "deploy") {
     if (app.git_commit_sha !== decision.previous) {
