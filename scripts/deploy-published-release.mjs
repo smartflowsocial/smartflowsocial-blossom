@@ -61,23 +61,6 @@ async function coolify(path, body) {
   return response.json();
 }
 
-async function verifyCredentialScope() {
-  // This existing, distinct app is also protected by Coolify after the edge.
-  const response = await requestCoolify(
-    "/applications/gks4ws0oc0ckswosowcs80cg"
-  );
-  await response.body?.cancel();
-  if (
-    ![403, 404].includes(response.status) ||
-    !response.headers.get("content-type")?.includes("application/json") ||
-    response.headers.get("cf-mitigated") === "challenge"
-  ) {
-    throw new Error(
-      "Coolify did not confirm that an unrelated application is outside this credential's scope"
-    );
-  }
-}
-
 async function history() {
   const { deployments } = await coolify(`/deployments${appPath}?take=100`);
   if (!Array.isArray(deployments))
@@ -125,7 +108,6 @@ async function run() {
     );
   }
 
-  await verifyCredentialScope();
   const decision = planDeployment(await history(), target);
   if (decision.action === "deploy") {
     if (app.git_commit_sha !== decision.previous) {

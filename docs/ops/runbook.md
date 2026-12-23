@@ -35,9 +35,13 @@ published with `GITHUB_TOKEN`, dispatch the workflow on `main` with the numeric 
 workflow requires a pinned Coolify production application with webhook and preview deployment
 disabled. It records the deployment ID and checks that `/ready` serves the released commit.
 
-Before switching off the original production trigger, provision the deployment credential, pin the
-current successful SHA without redeploying, and verify the application and preview settings. Leave
-the staging webhook enabled.
+When provisioning or rotating `COOLIFY_RELEASE_TOKEN`, scope it to the Blossom production app with
+read, write and deploy permissions. Before installing it, use the Coolify API from a trusted
+operator session to confirm that the token can read the Blossom app and its deployment history, and
+that Coolify itself denies a read of a known unrelated app. A Cloudflare challenge does not
+establish credential scope. Routine releases verify the configured Blossom app, deployment history
+and exact live revision. Keep production webhook and previews disabled and the staging webhook
+enabled.
 
 For emergency recovery, suspend release dispatches and restore the previously qualified retained
 image in Coolify. Verify readiness, pending commits and the application identity. Keep the storage,
