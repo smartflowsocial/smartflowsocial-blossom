@@ -7,8 +7,8 @@
 An optional [Blossom](https://github.com/hzrd149/blossom) media gateway for
 [SmartFlowSocial](https://github.com/smartflowsocial/smartflowsocial). It authenticates uploads,
 verifies blob integrity, stores media in Cloudflare R2, and commits uploads back to SmartFlowSocial.
-The [standard SmartFlowSocial installation](https://smartflow.social/self-host/) runs without
-this gateway. Deploy it if you want to operate the upload service.
+The [standard SmartFlowSocial installation](https://smartflow.social/self-host/) runs without this
+gateway. Deploy it if you want to operate the upload service.
 
 It also supports a compatibility lane for Blossom clients that do not yet provide SmartFlow upload
 tokens.
@@ -62,9 +62,10 @@ flowchart TD
 
 ## Quick Start
 
-Use the [latest stable Blossom release](https://github.com/smartflowsocial/smartflowsocial-blossom/releases/latest)
-for a hosted gateway and check its deployment notes. These commands start the development
-process or local MinIO stack.
+Use the
+[latest stable Blossom release](https://github.com/smartflowsocial/smartflowsocial-blossom/releases/latest)
+for a hosted gateway and check its deployment notes. These commands start the development process or
+local MinIO stack.
 
 ```bash
 pnpm install
@@ -223,9 +224,9 @@ More:
 
 ## Deployment Notes
 
-- Follow the [operational security checklist](docs/security/operational-security-checklist.md).
-  Use HTTPS, limit R2 credentials to the gateway's bucket, and persist the SQLite directory.
-  Keep internal endpoints and metrics protected. Use different upload-token and callback secrets.
+- Follow the [operational security checklist](docs/security/operational-security-checklist.md). Use
+  HTTPS, limit R2 credentials to the gateway's bucket, and persist the SQLite directory. Keep
+  internal endpoints and metrics protected. Use different upload-token and callback secrets.
 - `RATE_LIMIT_MODE=local` uses in-memory token buckets and is per-instance.
 - If running multiple gateway instances, use upstream global throttling (WAF/LB/API gateway) for
   hard limits.
