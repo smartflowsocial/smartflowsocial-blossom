@@ -191,8 +191,8 @@ importers:
         specifier: ^3.1197.0
         version: 3.1197.0
       '@aws-sdk/lib-storage':
-        specifier: ^3.1192.0
-        version: 3.1192.0(@aws-sdk/client-s3@3.1197.0)
+        specifier: ^3.1197.0
+        version: 3.1197.0
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -349,11 +349,9 @@ packages:
     resolution: {integrity: sha512-bZLZZxkuDh0hmBQPKl+1PQTCMV+FhAo7zKt3VNQ1aJuKb6NN5kZUJMVK/LQgo9KEtBbRj7b4ISky3PGqPcd6bA==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/lib-storage@3.1192.0':
-    resolution: {integrity: sha512-g3oFw/SNbSD/HSv7wfzcypNdH0y0nmBVnJXOHOpatbNnYHcyiDSBvBf01x7zu3sbsE7lf3V4pxb3ZKL4QRiDcQ==}
+  '@aws-sdk/lib-storage@3.1197.0':
+    resolution: {integrity: sha512-UakxX8n/u2ohTUJv5yZZnZ2b5XzYu89Lvw/XWj4pXWD9YEjPRzU+AJrX4oDyB8Nndzf+7+rqXMTTTxG8G4rtkQ==}
     engines: {node: '>=20.0.0'}
-    peerDependencies:
-      '@aws-sdk/client-s3': ^3.1192.0
 
   '@aws-sdk/middleware-sdk-s3@3.972.99':
     resolution: {integrity: sha512-xUIjA9OzL89D75dYI+Qz/Ctuc1Afw/Kyuev7YY1u9MFe4rdM+rBMGecSVZnSmSgwWDcmypAj2rn5gKy45tcxqg==}
@@ -2862,7 +2860,7 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/lib-storage@3.1192.0(@aws-sdk/client-s3@3.1197.0)':
+  '@aws-sdk/lib-storage@3.1197.0':
     dependencies:
       '@aws-sdk/client-s3': 3.1197.0
       '@smithy/core': 3.43.2
