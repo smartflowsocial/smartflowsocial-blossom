@@ -2,8 +2,8 @@
 
 ## 1.0.0
 
-First stable release of the maintained Blossom media gateway. Production deployment
-verifies the released revision, database readiness, and object storage.
+First stable release of the maintained Blossom media gateway. Production deployment verifies the
+released revision, database readiness, and object storage.
 
 ## 1.0.0-rc.2 — 2026-12-22
 

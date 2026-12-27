@@ -2,7 +2,8 @@
 
 ## Supported versions
 
-Use the [latest stable release](https://github.com/smartflowsocial/smartflowsocial-blossom/releases/latest).
+Use the
+[latest stable release](https://github.com/smartflowsocial/smartflowsocial-blossom/releases/latest).
 Upgrade to the next published release when a security fix ships.
 
 ## Reporting a vulnerability
