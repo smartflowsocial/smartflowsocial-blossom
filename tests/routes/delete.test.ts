@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import deleteRoute from "../../src/routes/delete.js";
 import type { AppRequest } from "../../src/types.js";
 
+const HASH = "a".repeat(64);
+const KEY = `${HASH}.jpg`;
 const deleteObjectMock = vi.fn();
 vi.mock("../../src/services/storage.js", () => ({
   deleteObject: (key: string) => deleteObjectMock(key),
@@ -28,10 +30,10 @@ function createReq(
 ): AppRequest {
   const defaultDeleteBlob = vi.fn();
   return {
-    params: { key: "some.key" },
+    params: { key: KEY },
     blossom: {
       verb: "delete",
-      auth: { pubkey: "pk", tags: [["x", "sha256hash"]] },
+      auth: { pubkey: "pk", tags: [["x", HASH]] },
     },
     app: { db: { deleteBlob: defaultDeleteBlob } },
     ...overrides,
@@ -70,17 +72,31 @@ describe("DELETE /:key", () => {
     });
     const res = mockRes();
     await expect(deleteRoute(req, res as never)).rejects.toMatchObject({
-      message: "Missing x tag",
+      message: "Missing or mismatched x tag",
       code: 401,
     });
   });
 
+  it("refuses a different blob hash before touching database or storage", async () => {
+    const req = createReq({
+      blossom: {
+        verb: "delete",
+        auth: { pubkey: "pk", tags: [["x", "b".repeat(64)]] },
+      },
+    });
+    await expect(deleteRoute(req, mockRes() as never)).rejects.toMatchObject({
+      code: 401,
+    });
+    expect(req.app.db.deleteBlob).not.toHaveBeenCalled();
+    expect(deleteObjectMock).not.toHaveBeenCalled();
+  });
+
   it("returns 204 and does not call storage when db says not found", async () => {
-    const req = createReq({ params: { key: "key.jpg" } });
+    const req = createReq({ params: { key: KEY } });
     vi.mocked(req.app.db.deleteBlob).mockReturnValue(false);
     const res = mockRes();
     await deleteRoute(req, res as never);
-    expect(req.app.db.deleteBlob).toHaveBeenCalledWith("key.jpg", "pk");
+    expect(req.app.db.deleteBlob).toHaveBeenCalledWith(KEY, "pk");
     expect(res.statusCode).toBe(204);
     expect(res.end).toHaveBeenCalled();
     expect(deleteObjectMock).not.toHaveBeenCalled();
@@ -88,12 +104,12 @@ describe("DELETE /:key", () => {
 
   it("returns 204 and calls storage.deleteObject when db deletes", async () => {
     deleteObjectMock.mockResolvedValue(undefined);
-    const req = createReq({ params: { key: "key.jpg" } });
+    const req = createReq({ params: { key: KEY } });
     vi.mocked(req.app.db.deleteBlob).mockReturnValue(true);
     const res = mockRes();
     await deleteRoute(req, res as never);
-    expect(req.app.db.deleteBlob).toHaveBeenCalledWith("key.jpg", "pk");
-    expect(deleteObjectMock).toHaveBeenCalledWith("key.jpg");
+    expect(req.app.db.deleteBlob).toHaveBeenCalledWith(KEY, "pk");
+    expect(deleteObjectMock).toHaveBeenCalledWith(KEY);
     expect(res.statusCode).toBe(204);
   });
 });

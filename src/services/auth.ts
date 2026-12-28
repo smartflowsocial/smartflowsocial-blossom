@@ -23,41 +23,51 @@ export function parseBlossomAuthorizationHeader(authorization: string): {
   const rawPayload = parseEncodedAuthPayload(authorization);
   const auth = JSON.parse(rawPayload) as BlossomAuth;
 
-  const authTolerance = loadConfig().authToleranceSeconds;
+  const config = loadConfig();
   const now = Math.floor(Date.now() / 1000);
 
   if (
     !verifyEvent(auth as unknown as NostrEvent) ||
     auth.kind !== 24242 ||
-    isNaN(auth.created_at) ||
-    auth.created_at > now + authTolerance
+    !Number.isSafeInteger(auth.created_at) ||
+    auth.created_at > now + config.authToleranceSeconds
   ) {
     throw new ApiError("Invalid auth", 401, { error: "invalid_token" });
   }
 
   let expires: number | undefined;
   let verb: string | undefined;
+  const serverTags: (string | undefined)[] = [];
 
   for (const tag of auth.tags) {
     if (tag[0] === "expiration") {
-      if (expires) {
+      if (expires !== undefined) {
         throw new ApiError("Duplicate expires tag", 401, {
           error: "invalid_token",
         });
       }
-      expires = parseInt(tag[1] ?? "", 10);
+      const value = tag[1] ?? "";
+      expires = /^[0-9]+$/.test(value) ? Number(value) : NaN;
     } else if (tag[0] === "t") {
-      if (verb) {
+      if (verb !== undefined) {
         throw new ApiError("Duplicate t tag", 401, { error: "invalid_token" });
       }
-      verb = tag[1];
+      verb = tag[1] ?? "";
+    } else if (tag[0] === "server") {
+      serverTags.push(tag[1]);
     }
   }
 
-  if (!expires || expires <= now) {
+  if (!expires || !Number.isSafeInteger(expires) || expires <= now) {
     throw new ApiError("Invalid auth", 401, { error: "token_expired" });
   }
 
+  if (
+    serverTags.length > 0 &&
+    !serverTags.includes(new URL(config.blossomPublicUrl).hostname)
+  ) {
+    throw new ApiError("Invalid auth", 401, { error: "invalid_token" });
+  }
   return { auth, verb };
 }
 
