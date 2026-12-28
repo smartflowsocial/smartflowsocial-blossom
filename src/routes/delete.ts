@@ -18,15 +18,16 @@ export default async function del(
     throw new ApiError("Missing key", 400);
   }
 
-  let sha256FromTag: string | undefined;
-  for (const tag of req.blossom.auth.tags) {
-    if (tag[0] === "x") {
-      sha256FromTag = tag[1];
-      break;
-    }
+  const hash = /^([a-f0-9]{64})(?:\.[a-z0-9]+)?$/.exec(key)?.[1];
+  if (!hash) {
+    throw new ApiError("Invalid key", 400);
   }
-  if (!sha256FromTag) {
-    throw new ApiError("Missing x tag", 401);
+  if (
+    !req.blossom.auth.tags.some(
+      ([name, value]) => name === "x" && value === hash
+    )
+  ) {
+    throw new ApiError("Missing or mismatched x tag", 401);
   }
 
   const pubkey = req.blossom.auth.pubkey;
