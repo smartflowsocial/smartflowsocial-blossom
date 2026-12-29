@@ -45,7 +45,6 @@ export default async function upload(
   res: Response
 ): Promise<void> {
   let tempPath: string | undefined;
-  let tempKey: string | undefined;
   let bytesRead = 0;
   let lane: UploadLane = "authoritative";
   let lanePubkey: string | undefined;
@@ -54,8 +53,6 @@ export default async function upload(
   let laneExpectedSize: number | undefined;
   let laneMaxBytes = MAX_UPLOAD_BYTES;
   const config = loadConfig();
-  const client = storage.getR2Client();
-  const bucket = config.r2.bucket;
 
   try {
     const ip = getClientIp(req);
@@ -239,13 +236,10 @@ export default async function upload(
     }
     const streamResult = await uploadRequestStream({
       req,
-      client,
-      bucket,
       laneMaxBytes,
       laneExpectedSize,
     });
     tempPath = streamResult.tempPath;
-    tempKey = streamResult.tempKey;
     bytesRead = streamResult.bytesRead;
     const sha256 = streamResult.sha256;
 
@@ -264,10 +258,8 @@ export default async function upload(
       headerContentType: headerMimeStr,
     });
     const finalKey = mime.extension ? `${sha256}.${mime.extension}` : sha256;
-    await storage.copyObject(tempKey, finalKey, mime.mimeType);
-
-    const stat = await fs.promises.stat(tempPath);
-    const size = stat.size;
+    const size = streamResult.bytesRead;
+    await storage.storeValidatedObject(tempPath, finalKey, mime.mimeType, size);
 
     req.app.db.createBlob({
       key: finalKey,
@@ -275,8 +267,6 @@ export default async function upload(
       type: mime.mimeType,
       size,
     });
-
-    await storage.deleteObject(tempKey);
 
     const url = `${config.blossomPublicUrl.replace(/\/$/, "")}/${finalKey}`;
     if (context.lane === "authoritative" && context.batchId && context.jti) {
@@ -346,14 +336,6 @@ export default async function upload(
       await fs.promises.unlink(tempPath).catch((err: unknown) => {
         log.warn("Upload cleanup: failed to unlink temp file", {
           tempPath,
-          err: err instanceof Error ? err.message : String(err),
-        });
-      });
-    }
-    if (tempKey) {
-      await storage.deleteObject(tempKey).catch((err: unknown) => {
-        log.warn("Upload cleanup: failed to delete temp object", {
-          tempKey,
           err: err instanceof Error ? err.message : String(err),
         });
       });

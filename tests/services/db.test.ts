@@ -50,14 +50,14 @@ describe.skipIf(!dbWorks)("Database", () => {
     expect(out.created).toBeGreaterThan(0);
   });
 
-  it("getBlobByKey returns the blob after create", () => {
+  it("getOwnedBlob returns the blob after create", () => {
     db.createBlob({
       key: "key1.png",
       pubkey: "pk",
       type: "image/png",
       size: 200,
     });
-    const row = db.getBlobByKey("key1.png");
+    const row = db.getOwnedBlob("key1.png", "pk");
     expect(row).not.toBeNull();
     expect(row?.key).toBe("key1.png");
     expect(row?.pubkey).toBe("pk");
@@ -66,8 +66,8 @@ describe.skipIf(!dbWorks)("Database", () => {
     expect(row?.created).toBeGreaterThan(0);
   });
 
-  it("getBlobByKey returns null for missing key", () => {
-    expect(db.getBlobByKey("nonexistent")).toBeNull();
+  it("getOwnedBlob returns null for missing key", () => {
+    expect(db.getOwnedBlob("nonexistent", "pk")).toBeNull();
   });
 
   it("createBlob is idempotent (INSERT OR IGNORE)", () => {
@@ -77,31 +77,40 @@ describe.skipIf(!dbWorks)("Database", () => {
       type: "image/jpeg",
       size: 1,
     });
-    const first = db.getBlobByKey("idem.jpg")?.created ?? 0;
+    const first = db.getOwnedBlob("idem.jpg", "p")?.created ?? 0;
     db.createBlob({
       key: "idem.jpg",
       pubkey: "p",
       type: "image/jpeg",
       size: 1,
     });
-    const second = db.getBlobByKey("idem.jpg")?.created ?? 0;
+    const second = db.getOwnedBlob("idem.jpg", "p")?.created ?? 0;
     expect(first).toBe(second);
   });
 
-  it("deleteBlob removes only when key and pubkey match", () => {
+  it("preserves old owners and tracks each new reference to the same content", () => {
+    db.close();
+    const legacy = new Sqlite3(path.join(dbDir, "blossom.db"));
+    legacy.exec(`
+      DROP TABLE blobs;
+      CREATE TABLE blobs (key TEXT PRIMARY KEY, pubkey TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL);
+      INSERT INTO blobs VALUES ('shared.png', 'first', 'image/png', 8, 42);
+    `);
+    legacy.close();
+    db = new Database({ dbPath: dbDir });
     db.createBlob({
-      key: "del.key",
-      pubkey: "owner1",
-      type: "image/jpeg",
-      size: 10,
+      key: "shared.png",
+      pubkey: "second",
+      type: "image/png",
+      size: 8,
     });
-    expect(db.deleteBlob("del.key", "owner2")).toBe(false);
-    expect(db.getBlobByKey("del.key")).not.toBeNull();
-    expect(db.deleteBlob("del.key", "owner1")).toBe(true);
-    expect(db.getBlobByKey("del.key")).toBeNull();
+    expect(db.getOwnedBlob("shared.png", "first")?.created).toBe(42);
+    expect(db.getStoredBytes("first")).toBe(8);
+    expect(db.getStoredBytes("second")).toBe(8);
+    expect(db.getOwnedBlob("shared.png", "other")).toBeNull();
   });
 
-  it("tracks stored and recent bytes, and deletes by key", () => {
+  it("tracks stored and recent bytes per owner", () => {
     db.createBlob({
       key: "a.bin",
       pubkey: "owner",
@@ -120,9 +129,6 @@ describe.skipIf(!dbWorks)("Database", () => {
     expect(
       db.getUploadedBytesSince("owner", Math.floor(Date.now() / 1000) + 10)
     ).toBe(0);
-    expect(db.deleteBlobByKey("missing")).toBe(false);
-    expect(db.deleteBlobByKey("a.bin")).toBe(true);
-    expect(db.getBlobByKey("a.bin")).toBeNull();
   });
 
   it("answers ping and closes", () => {

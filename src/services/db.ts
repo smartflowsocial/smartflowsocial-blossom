@@ -61,11 +61,12 @@ class Database {
 
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS blobs (
-        key TEXT PRIMARY KEY,
+        key TEXT NOT NULL,
         pubkey TEXT NOT NULL,
         type TEXT NOT NULL,
         size INTEGER NOT NULL,
-        created INTEGER NOT NULL
+        created INTEGER NOT NULL,
+        PRIMARY KEY (key, pubkey)
       );
       CREATE INDEX IF NOT EXISTS idx_blobs_pubkey ON blobs(pubkey);
       CREATE INDEX IF NOT EXISTS idx_blobs_pubkey_created ON blobs(pubkey, created);
@@ -106,6 +107,30 @@ class Database {
       );
       CREATE INDEX IF NOT EXISTS idx_compat_uploads_pubkey_created ON compat_uploads(pubkey, created);
     `);
+    this.db
+      .transaction(() => {
+        const columns = this.db.pragma("table_info(blobs)") as Array<{
+          name: string;
+          pk: number;
+        }>;
+        if (columns.some(({ name, pk }) => name === "pubkey" && pk > 0)) return;
+        this.db.exec(`
+        CREATE TABLE blobs_with_owners (
+          key TEXT NOT NULL,
+          pubkey TEXT NOT NULL,
+          type TEXT NOT NULL,
+          size INTEGER NOT NULL,
+          created INTEGER NOT NULL,
+          PRIMARY KEY (key, pubkey)
+        );
+        INSERT INTO blobs_with_owners SELECT key, pubkey, type, size, created FROM blobs;
+        DROP TABLE blobs;
+        ALTER TABLE blobs_with_owners RENAME TO blobs;
+        CREATE INDEX idx_blobs_pubkey ON blobs(pubkey);
+        CREATE INDEX idx_blobs_pubkey_created ON blobs(pubkey, created);
+      `);
+      })
+      .immediate();
     this.ensureColumnExists(
       "uncommitted_uploads",
       "status",
@@ -146,12 +171,12 @@ class Database {
     return { key: params.key, created };
   }
 
-  getBlobByKey(key: string): BlobRow | null {
+  getOwnedBlob(key: string, pubkey: string): BlobRow | null {
     const row = this.db
       .prepare(
-        `SELECT key, pubkey, type, size, created FROM blobs WHERE key = ?`
+        `SELECT key, pubkey, type, size, created FROM blobs WHERE key = ? AND pubkey = ?`
       )
-      .get(key) as BlobRow | undefined;
+      .get(key, pubkey) as BlobRow | undefined;
     return row ?? null;
   }
 
@@ -175,19 +200,6 @@ class Database {
       )
       .get(pubkey, createdAfter) as { bytes?: number } | undefined;
     return row?.bytes ?? 0;
-  }
-
-  deleteBlob(key: string, pubkey: string): boolean {
-    const result = this.db
-      .prepare(`DELETE FROM blobs WHERE key = ? AND pubkey = ?`)
-      .run(key, pubkey);
-    return result.changes > 0;
-  }
-
-  /** Internal/admin delete by key only (used by trusted SFS internal API). */
-  deleteBlobByKey(key: string): boolean {
-    const result = this.db.prepare(`DELETE FROM blobs WHERE key = ?`).run(key);
-    return result.changes > 0;
   }
 
   /** Returns true if the database is open and responsive (for readiness checks). */
