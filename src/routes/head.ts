@@ -28,6 +28,7 @@ export default async function head(
   }
 
   res.status(200);
+  res.setHeader("X-Content-Type-Options", "nosniff");
   if (meta.contentType) res.setHeader("Content-Type", meta.contentType);
   if (meta.contentLength != null)
     res.setHeader("Content-Length", String(meta.contentLength));

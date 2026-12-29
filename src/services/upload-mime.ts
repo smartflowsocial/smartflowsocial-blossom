@@ -1,9 +1,14 @@
-import fs from "fs";
-
-import { fileTypeFromStream } from "file-type";
+import { fileTypeFromFile } from "file-type";
 
 import { ApiError } from "../errors.js";
 import { getExtension, isAllowedMime } from "../utils/mime.js";
+
+function declaredMime(value?: string): string | undefined {
+  const mime = value?.split(";")[0]?.trim().toLowerCase();
+  if (mime === "image/jpg") return "image/jpeg";
+  if (mime === "application/octet-stream") return undefined;
+  return mime || undefined;
+}
 
 export async function resolveUploadMime(params: {
   tempPath: string;
@@ -11,36 +16,26 @@ export async function resolveUploadMime(params: {
   headerContentType?: string;
 }): Promise<{ mimeType: string; extension: string | null }> {
   const { tempPath, expectedMimeType, headerContentType } = params;
-  let mimeType: string | undefined = expectedMimeType;
-  let extension = expectedMimeType
-    ? (getExtension(expectedMimeType) ?? null)
-    : null;
-
-  if (headerContentType && headerContentType !== "application/octet-stream") {
-    mimeType = headerContentType.split(";")[0]?.trim();
-    if (!extension && mimeType) extension = getExtension(mimeType);
-  }
-
-  if (!mimeType) {
-    const readStream = fs.createReadStream(tempPath);
-    const fileInfo = await fileTypeFromStream(
-      readStream as unknown as Parameters<typeof fileTypeFromStream>[0]
-    );
-    if (fileInfo) {
-      mimeType = fileInfo.mime;
-      extension = fileInfo.ext ?? getExtension(fileInfo.mime);
-    }
-  }
-
-  if (!mimeType) {
-    mimeType = "application/octet-stream";
-    extension = null;
-  }
-  if (!isAllowedMime(mimeType)) {
-    throw new ApiError("Only image and video types are allowed", 400, {
+  const fileInfo = await fileTypeFromFile(tempPath).catch(() => undefined);
+  const mimeType = fileInfo?.mime;
+  if (!mimeType || !isAllowedMime(mimeType)) {
+    throw new ApiError("Unsupported image or video file", 400, {
       error: "invalid_request",
     });
   }
 
-  return { mimeType, extension };
+  for (const declared of [expectedMimeType, headerContentType]) {
+    const mime = declaredMime(declared);
+    if (mime && mime !== mimeType) {
+      throw new ApiError(
+        "File content does not match declared media type",
+        400,
+        {
+          error: "invalid_request",
+        }
+      );
+    }
+  }
+
+  return { mimeType, extension: getExtension(mimeType) ?? fileInfo.ext };
 }

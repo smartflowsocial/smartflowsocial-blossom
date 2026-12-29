@@ -1,10 +1,24 @@
 import mime from "mime";
 
-/** Allowed MIME prefixes for uploads (images + video only) */
-const ALLOWED_PREFIXES = ["image/", "video/"];
+// Keep aligned with SmartFlowSocial's canonical upload policy.
+const ALLOWED_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/heic",
+  "image/heif",
+  "image/heic-sequence",
+  "image/heif-sequence",
+  "video/mp4",
+  "video/webm",
+  "video/ogg",
+  "video/quicktime",
+]);
 
 export function isAllowedMime(mimeType: string): boolean {
-  return ALLOWED_PREFIXES.some((p) => mimeType.toLowerCase().startsWith(p));
+  return ALLOWED_MIME_TYPES.has(mimeType.toLowerCase());
 }
 
 export function getExtension(mimeType: string): string | null {

@@ -130,7 +130,12 @@ export function isMetricsRequestAllowed(
   }
   const provided = req.headers["x-metrics-token"];
   const token = typeof provided === "string" ? provided : "";
-  return token.length > 0 && token === metricsToken;
+  const supplied = Buffer.from(token);
+  const expected = Buffer.from(metricsToken);
+  return (
+    supplied.length === expected.length &&
+    crypto.timingSafeEqual(supplied, expected)
+  );
 }
 
 export async function start(): Promise<void> {
