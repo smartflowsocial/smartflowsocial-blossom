@@ -1,45 +1,46 @@
-import fs from "fs";
-import os from "os";
-import path from "path";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const fileTypeFromStream = vi.hoisted(() => vi.fn());
-
-vi.mock("file-type", () => ({
-  fileTypeFromStream,
-}));
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { resolveUploadMime } from "../../src/services/upload-mime.js";
 
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aM1sAAAAASUVORK5CYII=",
+  "base64"
+);
+const gif = Buffer.from(
+  "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+  "base64"
+);
+
 describe("resolveUploadMime", () => {
+  let directory: string;
   let tempPath: string;
 
-  beforeEach(() => {
-    fileTypeFromStream.mockReset();
-    tempPath = path.join(os.tmpdir(), `mime-${Date.now()}.bin`);
-    fs.writeFileSync(tempPath, "not-a-real-image");
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), "blossom-upload-mime-"));
+    tempPath = join(directory, "upload");
   });
 
-  it("uses the expected image type", async () => {
-    await expect(
-      resolveUploadMime({ tempPath, expectedMimeType: "image/jpeg" })
-    ).resolves.toEqual({ mimeType: "image/jpeg", extension: "jpg" });
-    expect(fileTypeFromStream).not.toHaveBeenCalled();
+  afterEach(async () => {
+    await rm(directory, { recursive: true, force: true });
   });
 
-  it("prefers a concrete content-type header", async () => {
+  it("uses the detected MIME type and extension for valid uploads", async () => {
+    await writeFile(tempPath, png);
     await expect(
       resolveUploadMime({
         tempPath,
         expectedMimeType: "image/png",
-        headerContentType: "video/mp4; charset=binary",
+        headerContentType: "IMAGE/PNG; charset=binary",
       })
-    ).resolves.toEqual({ mimeType: "video/mp4", extension: "png" });
+    ).resolves.toEqual({ mimeType: "image/png", extension: "png" });
   });
 
-  it("sniffs the file when no type was declared", async () => {
-    fileTypeFromStream.mockResolvedValue({ mime: "image/gif", ext: "gif" });
+  it("sniffs files with a generic content type", async () => {
+    await writeFile(tempPath, gif);
     await expect(
       resolveUploadMime({
         tempPath,
@@ -48,25 +49,27 @@ describe("resolveUploadMime", () => {
     ).resolves.toEqual({ mimeType: "image/gif", extension: "gif" });
   });
 
-  it("uses the sniffed mime extension when the detector omits one", async () => {
-    fileTypeFromStream.mockResolvedValue({ mime: "image/webp" });
-    await expect(resolveUploadMime({ tempPath })).resolves.toEqual({
-      mimeType: "image/webp",
-      extension: "webp",
-    });
-  });
-
-  it("rejects types that are not images or video", async () => {
-    fileTypeFromStream.mockResolvedValue(undefined);
-    await expect(resolveUploadMime({ tempPath })).rejects.toMatchObject({
-      code: 400,
-      error: "invalid_request",
-    });
-  });
-
-  it("rejects a declared type outside the allow list", async () => {
+  it.each([
+    { expectedMimeType: "image/jpeg", headerContentType: "image/png" },
+    { expectedMimeType: "image/png", headerContentType: "video/mp4" },
+  ])("rejects a conflicting token or header type", async (declarations) => {
+    await writeFile(tempPath, png);
     await expect(
-      resolveUploadMime({ tempPath, expectedMimeType: "text/plain" })
+      resolveUploadMime({ tempPath, ...declarations })
     ).rejects.toMatchObject({ code: 400 });
   });
+
+  it.each([
+    '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    "<!doctype html><title>Non-media fixture</title>",
+    "",
+  ])(
+    "rejects unsupported bytes despite a declared image type",
+    async (body) => {
+      await writeFile(tempPath, body);
+      await expect(
+        resolveUploadMime({ tempPath, headerContentType: "image/png" })
+      ).rejects.toMatchObject({ code: 400, error: "invalid_request" });
+    }
+  );
 });
