@@ -1,12 +1,11 @@
 import type { Response } from "express";
 
 import { ApiError } from "../errors.js";
-import * as storage from "../services/storage.js";
 import type { AppRequest } from "../types.js";
 
 export default async function del(
   req: AppRequest,
-  res: Response
+  _res: Response
 ): Promise<void> {
   if (req.blossom?.verb !== "delete") {
     throw new ApiError("Expected t tag value 'delete'", 401);
@@ -30,11 +29,7 @@ export default async function del(
     throw new ApiError("Missing or mismatched x tag", 401);
   }
 
-  const pubkey = req.blossom.auth.pubkey;
-  const deleted = req.app.db.deleteBlob(key, pubkey);
-  if (deleted) {
-    await storage.deleteObject(key);
-  }
-
-  res.status(204).end();
+  // Public content-addressed URLs can be shared by multiple accounts and
+  // signed events. A valid delete proof authorizes no global object deletion.
+  throw new ApiError("Shared media requires operator-assisted removal", 409);
 }

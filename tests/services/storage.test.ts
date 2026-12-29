@@ -8,13 +8,7 @@ vi.mock("@aws-sdk/client-s3", () => ({
   S3Client: class MockS3Client {
     send = mockSend;
   },
-  CopyObjectCommand: class {
-    input: unknown;
-    constructor(input: unknown) {
-      this.input = input;
-    }
-  },
-  DeleteObjectCommand: class {
+  PutObjectCommand: class {
     input: unknown;
     constructor(input: unknown) {
       this.input = input;
@@ -138,37 +132,21 @@ describe("storage", () => {
     });
   });
 
-  describe("copyObject", () => {
-    it("calls send with CopySource, Bucket, Key, ContentType", async () => {
-      mockSend.mockResolvedValueOnce({});
-      await storage.copyObject("src.temp", "dest.jpg", "image/jpeg");
-      const call = mockSend.mock.calls[0];
-      expect(call).toBeDefined();
-      type SentCommand = { input?: Record<string, unknown> };
-      const cmd: SentCommand | undefined = call?.[0] as SentCommand | undefined;
-      // toMatchObject with expect.stringContaining triggers no-unsafe-assignment
-      expect(cmd?.input).toMatchObject({
-        Bucket: "test-bucket",
-        Key: "dest.jpg",
-        ContentType: "image/jpeg",
-        MetadataDirective: "REPLACE",
-      });
-      expect(String(cmd?.input?.["CopySource"])).toContain("src.temp");
-    });
-  });
-
-  describe("deleteObject", () => {
-    it("calls send with Bucket and Key", async () => {
-      mockSend.mockResolvedValueOnce({});
-      await storage.deleteObject("key.to.delete");
-      const call = mockSend.mock.calls[0];
-      expect(call).toBeDefined();
-      type SentCommand = { input?: Record<string, unknown> };
-      const cmd: SentCommand | undefined = call?.[0] as SentCommand | undefined;
-      expect(cmd?.input).toMatchObject({
-        Bucket: "test-bucket",
-        Key: "key.to.delete",
-      });
+  it("writes validated media only under the final key with its validated metadata", async () => {
+    mockSend.mockResolvedValueOnce({});
+    await storage.storeValidatedObject(
+      import.meta.filename,
+      "final.jpg",
+      "image/jpeg",
+      500
+    );
+    type SentCommand = { input?: Record<string, unknown> };
+    const cmd = mockSend.mock.calls[0]?.[0] as SentCommand | undefined;
+    expect(cmd?.input).toMatchObject({
+      Bucket: "test-bucket",
+      Key: "final.jpg",
+      ContentType: "image/jpeg",
+      ContentLength: 500,
     });
   });
 });

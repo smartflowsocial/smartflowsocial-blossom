@@ -10,20 +10,16 @@ vi.mock("@aws-sdk/client-s3", () => {
       throw new Error("s3 unavailable");
     }
   }
-  class DeleteObjectCommand {
-    constructor(public input: unknown) {}
-  }
   class HeadObjectCommand {
     constructor(public input: unknown) {}
   }
-  class CopyObjectCommand {
+  class PutObjectCommand {
     constructor(public input: unknown) {}
   }
   return {
     S3Client,
-    DeleteObjectCommand,
     HeadObjectCommand,
-    CopyObjectCommand,
+    PutObjectCommand,
   };
 });
 
@@ -124,8 +120,6 @@ describe("running gateway", () => {
         "x-request-id": "req-500",
       },
     });
-    expect(removed.status).toBe(200);
-    const removedBody = (await removed.json()) as { success: boolean };
-    expect(removedBody.success).toBe(true);
+    expect(removed.status).toBe(404);
   });
 });

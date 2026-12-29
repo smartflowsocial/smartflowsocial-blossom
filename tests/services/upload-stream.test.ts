@@ -1,27 +1,8 @@
 import fs from "fs";
-import { Readable, type Readable as ReadableStream } from "stream";
+import { Readable } from "stream";
 
 import type { Request } from "express";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("@aws-sdk/lib-storage", () => {
-  return {
-    Upload: class Upload {
-      private body: ReadableStream;
-      constructor(opts: { params: { Body: ReadableStream } }) {
-        this.body = opts.params.Body;
-      }
-      done(): Promise<void> {
-        return new Promise((resolve) => {
-          this.body.on("error", () => resolve());
-          this.body.on("end", () => {
-            setTimeout(resolve, 15);
-          });
-        });
-      }
-    },
-  };
-});
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   laneMaxBytesFor,
@@ -41,13 +22,12 @@ describe("upload streams", () => {
     const payload = Buffer.from("hello-blossom");
     const result = await uploadRequestStream({
       req: asRequest(payload),
-      client: {} as never,
-      bucket: "bucket",
       laneMaxBytes: 1024,
     });
     expect(result.bytesRead).toBe(payload.length);
     expect(result.sha256).toHaveLength(64);
-    expect(fs.existsSync(result.tempPath)).toBe(true);
+    expect(fs.readFileSync(result.tempPath)).toEqual(payload);
+    expect(fs.statSync(result.tempPath).mode & 0o777).toBe(0o600);
     fs.rmSync(result.tempPath, { force: true });
   });
 
@@ -55,8 +35,6 @@ describe("upload streams", () => {
     await expect(
       uploadRequestStream({
         req: asRequest(Buffer.from("too-big")),
-        client: {} as never,
-        bucket: "bucket",
         laneMaxBytes: 2,
       })
     ).rejects.toMatchObject({ code: 413, error: "payload_too_large" });
@@ -66,8 +44,6 @@ describe("upload streams", () => {
     await expect(
       uploadRequestStream({
         req: asRequest(Buffer.from("abcd")),
-        client: {} as never,
-        bucket: "bucket",
         laneMaxBytes: 1024,
         laneExpectedSize: 2,
       })
@@ -76,8 +52,6 @@ describe("upload streams", () => {
     await expect(
       uploadRequestStream({
         req: asRequest(Buffer.from("abcd")),
-        client: {} as never,
-        bucket: "bucket",
         laneMaxBytes: 1024,
         laneExpectedSize: 8,
       })

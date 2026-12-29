@@ -12,7 +12,6 @@ import { log } from "./logger.js";
 import deleteRoute from "./routes/delete.js";
 import headRoute from "./routes/head.js";
 import { createHealthRouter } from "./routes/health.js";
-import internalDeleteRoute from "./routes/internal-delete.js";
 import uploadRoute from "./routes/upload.js";
 import authMiddleware from "./services/auth.js";
 import { getClientIp } from "./services/client-ip.js";
@@ -190,7 +189,6 @@ export async function start(): Promise<void> {
     authMiddleware as express.RequestHandler,
     asyncHandler(deleteRoute)
   );
-  app.delete("/internal/blob/:key", asyncHandler(internalDeleteRoute));
   app.get("/metrics", (req, res) => {
     if (
       !isMetricsRequestAllowed(

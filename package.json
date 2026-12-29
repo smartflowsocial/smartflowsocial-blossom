@@ -1,7 +1,7 @@
 {
   "name": "smartflowsocial-blossom",
   "type": "module",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Blossom media gateway for SmartFlowSocial. Authenticates uploads, stores media in Cloudflare R2, and commits them back to SmartFlowSocial.",
   "main": "build/index.js",
   "packageManager": "pnpm@12.21.0",
@@ -87,7 +87,6 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
-    "@aws-sdk/lib-storage": "^3.1197.0",
     "better-sqlite3": "^13.2.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

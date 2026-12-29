@@ -1,7 +1,8 @@
+import fs from "node:fs";
+
 import {
   S3Client,
-  CopyObjectCommand,
-  DeleteObjectCommand,
+  PutObjectCommand,
   HeadObjectCommand,
 } from "@aws-sdk/client-s3";
 
@@ -30,32 +31,26 @@ export function getR2Client(): S3Client {
   return client;
 }
 
-export async function copyObject(
-  sourceKey: string,
-  destKey: string,
-  contentType: string
+export async function storeValidatedObject(
+  file: string,
+  key: string,
+  contentType: string,
+  bytes: number
 ): Promise<void> {
-  const c = getR2Client();
-  const bucket = loadConfig().r2.bucket;
-  await c.send(
-    new CopyObjectCommand({
-      CopySource: `/${bucket}/${sourceKey}`,
-      Bucket: bucket,
-      Key: destKey,
-      MetadataDirective: "REPLACE",
-      ContentType: contentType,
-    })
-  );
-}
-
-export async function deleteObject(key: string): Promise<void> {
-  const c = getR2Client();
-  await c.send(
-    new DeleteObjectCommand({
-      Bucket: loadConfig().r2.bucket,
-      Key: key,
-    })
-  );
+  const body = fs.createReadStream(file);
+  try {
+    await getR2Client().send(
+      new PutObjectCommand({
+        Bucket: loadConfig().r2.bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        ContentLength: bytes,
+      })
+    );
+  } finally {
+    body.destroy();
+  }
 }
 
 const MISSING_OBJECT_NAMES = new Set([

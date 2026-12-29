@@ -178,17 +178,13 @@ Returns object metadata if present:
 - `200` with `Content-Type` and `Content-Length`
 - `404` if missing
 
-### `DELETE /:key`
+### Shared object visibility and removal
 
-- Requires Blossom auth with `t=delete`
-- Delete allowed only for object owner pubkey
-- Returns `204`
-
-### `DELETE /internal/blob/:key`
-
-- Internal/admin delete path
-- Requires `x-internal-secret`
-- Returns success payload
+Uploads are public by content-addressed URL immediately after validation, including media used in
+unpublished drafts. Anyone with the URL can fetch the object. Removing a library entry does not
+remove the shared file. Operators handle removal requests through the storage console after checking
+known references and confirming the effect on published posts. A valid Blossom delete proof returns
+`409` for shared objects. The upload service does not provide a privileged delete API.
 
 ### Operational Endpoints
 
