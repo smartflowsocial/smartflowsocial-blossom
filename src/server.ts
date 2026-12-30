@@ -30,6 +30,7 @@ import {
   renderMetrics,
   setGauge,
 } from "./services/telemetry.js";
+import { cleanupAbandonedUploads, TEMP_DIR } from "./services/upload-stream.js";
 import type { AppInstance, AppRequest } from "./types.js";
 
 export function isCorsOriginAllowed(
@@ -77,14 +78,8 @@ function errorHandler(
     res.status(err.code).json(body);
     return;
   }
-  log.error("Unhandled error", {
-    requestId,
-    err: err instanceof Error ? err.message : String(err),
-  });
+  log.error("Unhandled gateway error", { requestId });
   incrementCounter("gateway_unhandled_error_total");
-  if (err instanceof Error && err.stack) {
-    log.error("Stack", { requestId, stack: err.stack });
-  }
   res.status(500).json({
     message: "Internal Server Error",
     requestId,
@@ -109,7 +104,6 @@ function asyncHandler(
   };
 }
 
-const TEMP_DIR = "/tmp/sfs-blossom";
 const SHUTDOWN_FLUSH_TIMEOUT_MS = 8_000;
 
 export function isMetricsRequestAllowed(
@@ -144,10 +138,13 @@ export async function start(): Promise<void> {
   await initializeRateLimitProvider();
 
   fs.mkdirSync(TEMP_DIR, { recursive: true });
+  void cleanupAbandonedUploads().catch(() => {
+    log.warn("Abandoned upload cleanup failed");
+  });
 
   const app = express() as express.Application & AppInstance;
   app.set("trust proxy", config.trustProxy);
-  app.use(morgan("tiny"));
+  app.use(morgan(":method :status :response-time ms"));
   app.use(requestIdMiddleware);
   app.use((req, res, next) => {
     const started = performance.now();
