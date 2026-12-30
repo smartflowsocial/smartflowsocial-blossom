@@ -9,7 +9,32 @@ import { ApiError } from "../errors.js";
 
 import type { UploadLane } from "./upload-context.js";
 
-const TEMP_DIR = "/tmp/sfs-blossom";
+export const TEMP_DIR = "/tmp/sfs-blossom";
+
+export async function cleanupAbandonedUploads(
+  now = Date.now(),
+  directory = TEMP_DIR
+): Promise<void> {
+  const cutoff = now - 24 * 60 * 60 * 1000;
+  const entries = await fs.promises.readdir(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isFile() || !/^[0-9a-f-]{36}\.temp$/.test(entry.name)) continue;
+    const filename = path.join(directory, entry.name);
+    try {
+      const file = await fs.promises.lstat(filename);
+      if (file.isFile() && file.mtimeMs < cutoff)
+        await fs.promises.unlink(filename);
+    } catch (error) {
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENOENT"
+      )) {
+        throw error;
+      }
+    }
+  }
+}
 
 export interface StreamUploadResult {
   tempPath: string;
